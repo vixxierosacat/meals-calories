@@ -2,24 +2,132 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Meals & Calories</title>
+  <meta name="description" content="List your favourite meals with components and total calories" />
+
+  <!-- PWA basics -->
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#111827" />
+
+  <!-- iOS Add to Home Screen helpers -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Meals" />
   <link rel="apple-touch-icon" href="./icon-180.png" />
+
   <style>
-    body { font-family: sans-serif; padding: 1rem; background: #111827; color: #f8fafc; }
+    :root { --bg:#0b1220; --panel:#111827; --muted:#a1a1aa; --fg:#f8fafc; --accent:#7c3aed; }
+    * { box-sizing:border-box; }
+    body { margin:0; font:14px/1.35 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#0b1220; color:var(--fg); }
+    .app { max-width:960px; margin:0 auto; padding:24px; }
+    h1 { font-size:20px; margin:0 0 12px; }
+    input, textarea { width:100%; background:#111827; border:1px solid #334155; color:var(--fg); padding:10px; border-radius:10px; margin-bottom:10px; }
+    button { border:none; background:#7c3aed; color:white; padding:10px 16px; border-radius:10px; cursor:pointer; }
+    button:hover { opacity:0.9; }
+    table { width:100%; border-collapse:collapse; margin-top:20px; }
+    th, td { padding:10px; border-bottom:1px solid #1f2937; }
+    th { text-align:left; color:#a1a1aa; }
   </style>
 </head>
 <body>
-  <h1>🍔 Meals & Calories</h1>
-  <p>Your PWA app is running. Open in Safari → Share → Add to Home Screen.</p>
+  <div class="app">
+    <h1>🍔 Meals & Calories</h1>
+
+    <div>
+      <h2>Add / Edit Meal</h2>
+      <input id="mealName" placeholder="Meal name e.g. Cheeseburger & Fries" />
+      <textarea id="mealNotes" placeholder="Notes (optional)"></textarea>
+      <div id="components"></div>
+      <input id="compName" placeholder="Component name e.g. Fries" />
+      <input id="compCals" type="number" placeholder="Calories" />
+      <button id="addComp">Add Component</button>
+      <p><strong>Total: <span id="liveTotal">0</span> kcal</strong></p>
+      <button id="saveMeal">Save Meal</button>
+    </div>
+
+    <h2>Meals</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Meal</th>
+          <th>Components</th>
+          <th>Total kcal</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="mealsBody"></tbody>
+    </table>
+  </div>
+
   <script>
+    const STORAGE_KEY = "meals_calories_v1";
+    let meals = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    let draft = { id:null, name:"", notes:"", components:[] };
+
+    const el = id => document.getElementById(id);
+    const mealTotal = m => m.components.reduce((s,c)=>s+(+c.cal||0),0);
+
+    function renderMeals(){
+      const body = el("mealsBody"); body.innerHTML="";
+      meals.forEach(m=>{
+        const tr=document.createElement("tr");
+        tr.innerHTML=`
+          <td><strong>${m.name}</strong><br><small>${m.notes||""}</small></td>
+          <td>${m.components.map(c=>`${c.name} (${c.cal}kcal)`).join(", ")}</td>
+          <td>${mealTotal(m)}</td>
+          <td><button onclick="editMeal('${m.id}')">Edit</button>
+              <button onclick="delMeal('${m.id}')">Delete</button></td>`;
+        body.appendChild(tr);
+      });
+    }
+
+    function updateTotal(){
+      el("liveTotal").textContent = mealTotal(draft);
+    }
+
+    el("addComp").onclick=()=>{
+      const n=el("compName").value.trim(); const c=+el("compCals").value;
+      if(!n) return;
+      draft.components.push({name:n, cal:c});
+      el("compName").value=""; el("compCals").value="";
+      updateTotal();
+    };
+
+    el("saveMeal").onclick=()=>{
+      draft.name=el("mealName").value.trim();
+      draft.notes=el("mealNotes").value.trim();
+      if(!draft.name) return alert("Please enter a meal name");
+      if(!draft.id) draft.id=Math.random().toString(36).slice(2);
+      const i=meals.findIndex(m=>m.id===draft.id);
+      if(i>=0) meals[i]=draft; else meals.unshift(draft);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(meals));
+      draft={id:null,name:"",notes:"",components:[]};
+      el("mealName").value=""; el("mealNotes").value="";
+      updateTotal(); renderMeals();
+    };
+
+    window.editMeal=id=>{
+      const m=meals.find(x=>x.id===id);
+      if(!m) return;
+      draft=JSON.parse(JSON.stringify(m));
+      el("mealName").value=draft.name;
+      el("mealNotes").value=draft.notes;
+      updateTotal();
+    };
+
+    window.delMeal=id=>{
+      if(!confirm("Delete meal?")) return;
+      meals=meals.filter(m=>m.id!==id);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(meals));
+      renderMeals();
+    };
+
+    renderMeals(); updateTotal();
+
+    // PWA service worker
     if('serviceWorker' in navigator){
-      window.addEventListener('load', ()=> navigator.serviceWorker.register('./sw.js') );
+      navigator.serviceWorker.register("./sw.js");
     }
   </script>
 </body>
